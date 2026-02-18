@@ -1,0 +1,46 @@
+{
+  "name": "BahnInfo – Deutsches Schienennetz",
+  "short_name": "BahnInfo",
+  "description": "Interaktive Datenbank für das deutsche Schienennetz: Baureihen, Unternehmen, Streckenkarte und Live-Abfahrten.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#EC0016",
+  "background_color": "#0D0D0D",
+  "lang": "de-DE",
+  "categories": ["travel", "transportation", "reference"],
+  "icons": [
+    {
+      "src": "icons/icon-72.svg",
+      "sizes": "72x72",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "screenshots": [],
+  "shortcuts": [
+    {
+      "name": "Baureihen",
+      "url": "./#baureihen",
+      "description": "Triebfahrzeug-Datenbank"
+    },
+    {
+      "name": "Live Abfahrten",
+      "url": "./#live",
+      "description": "Live-Abfahrtstafel"
+    }
+  ]
+}

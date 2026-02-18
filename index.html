@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#EC0016">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BahnInfo">
+  <link rel="manifest" href="./manifest.json">
+  <title>BahnInfo – Schienennetz D-A-CH</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@300;400;500;600;700;800;900&family=IBM+Plex+Mono:wght@300;400;500;600&family=Barlow:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+  --red:#EC0016;--red-d:#B30010;--red-g:rgba(236,0,22,.14);
+  --bg:#0D0D0D;--bg2:#141414;--bg3:#1C1C1C;--bg4:#242424;
+  --bo:#252525;--bo2:#333;--tx:#E8E8E8;--tx2:#999;--tx3:#555;
+  --mono:'IBM Plex Mono',monospace;--cond:'Barlow Condensed',sans-serif;--body:'Barlow',sans-serif;
+  --nav:56px;--tab:42px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:var(--body);background:var(--bg);color:var(--tx);min-height:100dvh;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+::-webkit-scrollbar{width:3px}::-webkit-scrollbar-track{background:var(--bg2)}::-webkit-scrollbar-thumb{background:var(--red)}
+
+/* ── TOPBAR ── */
+.topbar{position:fixed;top:0;left:0;right:0;z-index:1000;height:var(--nav);background:rgba(13,13,13,.97);backdrop-filter:blur(14px);border-bottom:1px solid var(--bo);display:flex;align-items:center;padding:0 18px;gap:0}
+.logo-box{width:38px;height:26px;background:var(--red);display:flex;align-items:center;justify-content:center;font-family:var(--cond);font-weight:900;font-size:15px;color:#fff;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%);flex-shrink:0}
+.logo-name{font-family:var(--cond);font-weight:700;font-size:17px;letter-spacing:.07em;text-transform:uppercase;margin-left:11px;flex-shrink:0}
+.logo-name span{color:var(--red)}
+.topbar-fill{flex:1;height:1px;background:linear-gradient(90deg,var(--red),transparent);margin:0 18px}
+.status-pill{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;color:var(--tx3);white-space:nowrap}
+.sdot{width:6px;height:6px;border-radius:50%;background:#22c55e;animation:pulse 2s infinite}
+.sdot.off{background:var(--red);animation:none}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* ── NAV TABS ── */
+.nav{position:fixed;top:var(--nav);left:0;right:0;z-index:999;background:var(--bg2);border-bottom:1px solid var(--bo);display:flex;overflow-x:auto;scrollbar-width:none}
+.nav::-webkit-scrollbar{display:none}
+.tab{padding:0 18px;height:var(--tab);display:flex;align-items:center;gap:7px;font-family:var(--cond);font-weight:600;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--tx3);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;transition:color .16s,border-color .16s;user-select:none}
+.tab:hover{color:var(--tx)}
+.tab.active{color:var(--red);border-bottom-color:var(--red)}
+.tab svg{flex-shrink:0}
+
+/* ── MAIN ── */
+main{margin-top:calc(var(--nav) + var(--tab));min-height:calc(100dvh - var(--nav) - var(--tab))}
+.sec{display:none;animation:fi .25s ease}
+.sec.active{display:block}
+@keyframes fi{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+
+/* ── PAGE HEADER ── */
+.ph{padding:36px 22px 20px;border-bottom:1px solid var(--bo);position:relative;overflow:hidden}
+.ph::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--red),transparent)}
+.ph::after{content:attr(data-bg);position:absolute;right:20px;top:50%;transform:translateY(-50%);font-family:var(--cond);font-weight:900;font-size:72px;color:rgba(255,255,255,.03);pointer-events:none}
+.ph-title{font-family:var(--cond);font-weight:800;font-size:clamp(24px,5vw,38px);letter-spacing:.04em;text-transform:uppercase;line-height:1;position:relative;z-index:1}
+.ph-title span{color:var(--red)}
+.ph-sub{margin-top:5px;font-family:var(--mono);font-size:10px;color:var(--tx3);letter-spacing:.07em;position:relative;z-index:1}
+
+/* ── FILTER BAR ── */
+.fbar{padding:12px 20px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--bo);background:var(--bg2);position:sticky;top:calc(var(--nav) + var(--tab));z-index:50}
+.finput{flex:1;min-width:180px;background:var(--bg3);border:1px solid var(--bo2);color:var(--tx);font-family:var(--mono);font-size:12px;padding:7px 12px;outline:none;transition:border-color .15s}
+.finput:focus{border-color:var(--red)}
+.finput::placeholder{color:var(--tx3)}
+.fbtn{padding:7px 14px;background:transparent;border:1px solid var(--bo2);color:var(--tx3);font-family:var(--cond);font-weight:600;font-size:11px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;transition:all .15s;white-space:nowrap}
+.fbtn:hover,.fbtn.on{background:var(--red);border-color:var(--red);color:#fff}
+
+/* ── LOADING STATE ── */
+.loading{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:80px 24px;gap:16px}
+.spin{width:36px;height:36px;border:2px solid var(--bo2);border-top-color:var(--red);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-txt{font-family:var(--mono);font-size:11px;color:var(--tx3);text-align:center;line-height:1.8}
+.loading-step{color:var(--red)}
+.progress-ring{width:60px;height:60px;position:relative}
+.progress-ring svg{transform:rotate(-90deg)}
+.progress-ring circle{fill:none;stroke:var(--bo2);stroke-width:3}
+.progress-ring circle.prog{stroke:var(--red);stroke-dasharray:163;stroke-dashoffset:163;transition:stroke-dashoffset .4s}
+
+/* ── VEHICLE GRID ── */
+.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:1px;background:var(--bo)}
+.vcard{background:var(--bg2);cursor:pointer;transition:background .15s;position:relative;overflow:hidden}
+.vcard:hover{background:var(--bg3)}
+.vcard::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--red);transform:scaleY(0);transform-origin:bottom;transition:transform .15s}
+.vcard:hover::before{transform:scaleY(1)}
+.vcard-inner{padding:18px 20px}
+.vcard-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px}
+.vname{font-family:var(--cond);font-weight:800;font-size:20px;letter-spacing:.02em;line-height:1.1}
+.vbr{font-family:var(--mono);font-size:9px;color:var(--tx3);margin-top:2px}
+.vmax-num{font-family:var(--cond);font-weight:900;font-size:28px;color:var(--red);line-height:1;text-align:right}
+.vmax-u{font-family:var(--mono);font-size:8px;color:var(--tx3);text-align:right;display:block}
+.vstats{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:10px 0}
+.vstat-l{font-family:var(--mono);font-size:8px;color:var(--tx3);text-transform:uppercase;letter-spacing:.07em}
+.vstat-v{font-family:var(--mono);font-size:11px;color:var(--tx)}
+.vcard-foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--bo)}
+.tag{display:inline-flex;align-items:center;padding:2px 7px;background:var(--bg3);border:1px solid var(--bo2);font-family:var(--mono);font-size:9px;color:var(--tx3);letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.tag.g{background:rgba(34,197,94,.1);border-color:#22c55e;color:#22c55e}
+.tag.y{background:rgba(234,179,8,.1);border-color:#eab308;color:#eab308}
+.tag.r{background:var(--red-g);border-color:var(--red);color:var(--red)}
+
+/* ── MODAL ── */
+.overlay{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.88);backdrop-filter:blur(7px);display:flex;align-items:flex-start;justify-content:center;padding:20px;overflow-y:auto;opacity:0;pointer-events:none;transition:opacity .2s}
+.overlay.open{opacity:1;pointer-events:all}
+.modal{width:100%;max-width:660px;background:var(--bg2);border:1px solid var(--bo2);position:relative;transform:translateY(18px);transition:transform .2s;margin:auto}
+.overlay.open .modal{transform:translateY(0)}
+.modal-accent{height:4px;background:linear-gradient(90deg,var(--red),var(--red-d))}
+.modal-hdr{padding:22px 26px 18px;border-bottom:1px solid var(--bo);display:flex;justify-content:space-between;align-items:flex-start}
+.modal-title{font-family:var(--cond);font-weight:900;font-size:32px;letter-spacing:.02em;line-height:1}
+.modal-sub{font-family:var(--mono);font-size:10px;color:var(--tx3);margin-top:3px}
+.modal-vmax .num{font-family:var(--cond);font-weight:900;font-size:52px;color:var(--red);line-height:1}
+.modal-vmax .u{font-family:var(--mono);font-size:10px;color:var(--tx3);display:block;text-align:right}
+.mclose{position:absolute;top:14px;right:14px;width:30px;height:30px;background:var(--bg3);border:1px solid var(--bo2);color:var(--tx2);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:16px;transition:all .15s}
+.mclose:hover{background:var(--red);color:#fff;border-color:var(--red)}
+.modal-body{padding:22px 26px}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--bo);margin-bottom:20px}
+.mstat{background:var(--bg3);padding:10px 14px}
+.mstat-l{font-family:var(--mono);font-size:8px;color:var(--tx3);text-transform:uppercase;letter-spacing:.09em;margin-bottom:3px}
+.mstat-v{font-family:var(--mono);font-size:13px;color:var(--tx)}
+.mdesc{font-family:var(--body);font-size:13px;line-height:1.7;color:var(--tx2);margin-bottom:18px}
+.mtag-title{font-family:var(--cond);font-weight:700;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--red);margin-bottom:8px}
+.mtags{display:flex;flex-wrap:wrap;gap:5px}
+.wdlink{display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:10px;color:var(--red);text-decoration:none;margin-top:14px;padding:4px 10px;border:1px solid var(--bo2)}
+.wdlink:hover{background:var(--red-g)}
+
+/* ── UNTERNEHMEN ── */
+.ugrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:1px;background:var(--bo)}
+.ucard{background:var(--bg2);padding:22px;cursor:default;transition:background .15s;position:relative;overflow:hidden}
+.ucard:hover{background:var(--bg3)}
+.ucard-stripe{position:absolute;top:0;left:0;right:0;height:3px}
+.ucard-hdr{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.ulogo{min-width:50px;height:34px;display:flex;align-items:center;justify-content:center;font-family:var(--cond);font-weight:900;font-size:14px;color:#fff;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%);padding:0 10px}
+.uname{font-family:var(--cond);font-weight:700;font-size:18px;line-height:1.15}
+.umeta{font-family:var(--mono);font-size:9px;color:var(--tx3);margin-top:2px}
+.udesc{font-family:var(--body);font-size:12px;line-height:1.6;color:var(--tx2);margin-bottom:12px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ustats{display:flex;gap:14px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--bo)}
+.ustat-v{font-family:var(--mono);font-size:14px;font-weight:600;color:var(--tx)}
+.ustat-l{font-family:var(--mono);font-size:8px;color:var(--tx3);text-transform:uppercase;letter-spacing:.07em}
+.wikilink{font-family:var(--mono);font-size:9px;color:var(--red);text-decoration:none}
+.wikilink:hover{text-decoration:underline}
+
+/* ── STATISTIKEN ── */
+.stats-wrap{padding:22px;max-width:1100px}
+.shero{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1px;background:var(--bo);margin-bottom:28px}
+.shcard{background:var(--bg2);padding:24px 20px;position:relative;overflow:hidden}
+.shcard::after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;background:var(--red);transform:scaleX(0);transform-origin:left;transition:transform .4s}
+.shcard:hover::after{transform:scaleX(1)}
+.shnum{font-family:var(--cond);font-weight:900;font-size:clamp(32px,5vw,46px);color:var(--red);line-height:1}
+.shunit{font-family:var(--mono);font-size:10px;color:var(--tx3);margin-left:3px}
+.shlabel{font-family:var(--body);font-size:13px;color:var(--tx2);margin-top:5px}
+.shsub{font-family:var(--mono);font-size:9px;color:var(--tx3);margin-top:3px}
+.sec-title{font-family:var(--cond);font-weight:800;font-size:18px;letter-spacing:.05em;text-transform:uppercase;border-left:3px solid var(--red);padding-left:10px;margin:26px 0 14px}
+.stbl{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11px}
+.stbl th{text-align:left;padding:8px 12px;background:var(--bg3);color:var(--tx3);font-size:9px;letter-spacing:.1em;text-transform:uppercase;font-weight:500;border-bottom:1px solid var(--bo2)}
+.stbl td{padding:9px 12px;border-bottom:1px solid var(--bo);color:var(--tx2)}
+.stbl tr:hover td{background:var(--bg3)}
+.stbl td:first-child{color:var(--tx);font-weight:500}
+.stbl .n{color:var(--red);font-weight:600;text-align:right}
+.pbar{height:3px;background:var(--bg3);flex:1;overflow:hidden}
+.pbar-fill{height:100%;background:var(--red);transition:width .7s cubic-bezier(.16,1,.3,1)}
+.pbar-wrap{display:flex;align-items:center;gap:8px}
+
+/* ── LIVE ── */
+.live-wrap{padding:22px}
+.search-box{background:var(--bg2);border:1px solid var(--bo2);padding:18px 22px;margin-bottom:20px}
+.sb-title{font-family:var(--cond);font-weight:700;font-size:13px;letter-spacing:.09em;text-transform:uppercase;color:var(--tx3);margin-bottom:10px}
+.sb-row{display:flex;gap:10px;flex-wrap:wrap}
+.live-input{flex:1;min-width:200px;background:var(--bg3);border:1px solid var(--bo2);color:var(--tx);font-family:var(--mono);font-size:12px;padding:9px 12px;outline:none;transition:border-color .15s}
+.live-input:focus{border-color:var(--red)}
+.live-input::placeholder{color:var(--tx3)}
+.sbtn{padding:9px 22px;background:var(--red);border:none;color:#fff;font-family:var(--cond);font-weight:700;font-size:12px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;transition:background .15s;white-space:nowrap}
+.sbtn:hover{background:var(--red-d)}
+.sbtn:disabled{background:var(--bg3);color:var(--tx3);cursor:not-allowed}
+.sugg{position:absolute;z-index:200;background:var(--bg2);border:1px solid var(--bo2);max-height:220px;overflow-y:auto;min-width:280px;left:0;right:0}
+.sugg-item{padding:9px 12px;cursor:pointer;font-family:var(--mono);font-size:11px;transition:background .12s;display:flex;flex-direction:column;gap:2px}
+.sugg-item:hover{background:var(--bg3)}
+.sname{color:var(--tx);font-weight:500}
+.sid{color:var(--tx3);font-size:9px}
+.sw{position:relative;flex:1;min-width:200px}
+.board{background:var(--bg2);border:1px solid var(--bo2)}
+.board-hdr{padding:12px 18px;background:var(--bg3);border-bottom:1px solid var(--bo2);display:flex;justify-content:space-between;align-items:center}
+.board-title{font-family:var(--cond);font-weight:700;font-size:15px;letter-spacing:.05em;text-transform:uppercase}
+.board-meta{font-family:var(--mono);font-size:9px;color:var(--tx3)}
+.brefresh{font-family:var(--mono);font-size:9px;color:var(--red);cursor:pointer;background:none;border:none}
+.bcols{display:grid;grid-template-columns:56px 68px 1fr 100px 72px;gap:0;font-family:var(--mono);font-size:9px;color:var(--tx3);text-transform:uppercase;padding:7px 18px;border-bottom:1px solid var(--bo);letter-spacing:.07em}
+.drow{display:grid;grid-template-columns:56px 68px 1fr 100px 72px;gap:0;align-items:center;padding:10px 18px;border-bottom:1px solid var(--bo);transition:background .12s;animation:slideIn .25s ease;position:relative}
+@keyframes slideIn{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:translateX(0)}}
+.drow:hover{background:var(--bg3)}
+.drow:last-child{border-bottom:none}
+/* Delayed row: subtle red left bar + tint */
+.drow.is-late{background:rgba(236,0,22,.04)}
+.drow.is-late::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--red)}
+.drow.is-late:hover{background:rgba(236,0,22,.08)}
+/* Cancelled row: amber tint */
+.drow.is-cancel{background:rgba(245,158,11,.05)}
+.drow.is-cancel::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:#f59e0b}
+/* Delay badge */
+.dtime{font-family:var(--cond);font-weight:700;font-size:17px;color:var(--tx);line-height:1}
+.dtime.late{color:var(--red)}
+.ddel{font-family:var(--mono);font-size:8px;color:var(--red);display:inline-flex;align-items:center;gap:2px;margin-top:1px}
+.ddel::before{content:'▲';font-size:6px}
+/* Delay severity colours */
+.delay-low{color:#f59e0b}    /* 1-5 min */
+.delay-mid{color:#ef4444}    /* 6-15 min */
+.delay-high{color:#DC2626;font-weight:700}  /* >15 min */
+/* Platform change highlight */
+.plat-changed{color:#f59e0b!important}
+.plat-changed .dplat-l{color:#f59e0b}
+.dline{display:inline-flex;align-items:center;padding:2px 7px;font-family:var(--cond);font-weight:800;font-size:12px;white-space:nowrap}
+.ddest{font-family:var(--body);font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dvia{font-family:var(--mono);font-size:9px;color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dplat{font-family:var(--cond);font-weight:800;font-size:18px;text-align:center}
+.dplat-l{font-family:var(--mono);font-size:7px;color:var(--tx3);text-align:center}
+.dst{font-family:var(--mono);font-size:9px;text-align:right}
+.dst.ok{color:#22c55e}.dst.late{color:var(--red)}.dst.cancel{color:#f59e0b}
+.ai-box{background:var(--bg3);border-left:3px solid var(--red);padding:12px 16px;margin:14px 0;font-family:var(--mono);font-size:11px;color:var(--tx2);line-height:1.8}
+.ai-lbl{font-size:8px;color:var(--red);letter-spacing:.1em;text-transform:uppercase;margin-bottom:5px;display:block}
+.api-note{font-family:var(--mono);font-size:9px;color:var(--tx3);margin-top:8px}
+.api-note a{color:var(--red);text-decoration:none}
+
+/* ── KARTE ── */
+#map-sec{position:relative}
+#map{height:calc(100dvh - var(--nav) - var(--tab));width:100%}
+.mover{position:absolute;top:14px;left:14px;z-index:800;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.mpanel{background:rgba(13,13,13,.95);border:1px solid var(--bo2);padding:12px 16px;pointer-events:all;min-width:190px}
+.mpanel-title{font-family:var(--cond);font-weight:800;font-size:16px;margin-bottom:8px}
+.mpanel-stat{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--tx3);padding:3px 0;border-bottom:1px solid var(--bo)}
+.mpanel-stat span:last-child{color:var(--red);font-weight:600}
+.mlegend{background:rgba(13,13,13,.95);border:1px solid var(--bo2);padding:12px 16px}
+.mleg-title{font-family:var(--cond);font-weight:700;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--tx3);margin-bottom:8px}
+.mleg-item{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:9px;color:var(--tx2);margin-bottom:5px}
+.mleg-line{width:22px;height:3px;border-radius:1px}
+.mleg-dot{width:8px;height:8px;border-radius:50%}
+.map-ctrl{background:rgba(13,13,13,.95);border:1px solid var(--bo2);padding:8px 14px;pointer-events:all;display:flex;gap:8px;flex-wrap:wrap}
+.mctrl-btn{padding:5px 12px;background:transparent;border:1px solid var(--bo2);color:var(--tx3);font-family:var(--mono);font-size:9px;text-transform:uppercase;letter-spacing:.07em;cursor:pointer;transition:all .15s}
+.mctrl-btn:hover,.mctrl-btn.on{background:var(--red);border-color:var(--red);color:#fff}
+
+/* ── SETTINGS / CACHE ── */
+.cache-panel{padding:22px;max-width:700px}
+.cache-row{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--bg2);border:1px solid var(--bo);margin-bottom:6px;font-family:var(--mono);font-size:11px}
+.cache-key{color:var(--tx);flex:1}
+.cache-age{color:var(--tx3);font-size:9px}
+.cache-exp{color:var(--red);font-size:9px}
+.btn-ghost{padding:6px 14px;background:transparent;border:1px solid var(--bo2);color:var(--tx2);font-family:var(--cond);font-weight:600;font-size:11px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;transition:all .15s}
+.btn-ghost:hover{background:var(--red);border-color:var(--red);color:#fff}
+
+/* ── TOAST ── */
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%) translateY(16px);z-index:4000;background:var(--bg2);border:1px solid var(--bo2);padding:10px 18px;font-family:var(--mono);font-size:11px;color:var(--tx);opacity:0;transition:all .25s;white-space:nowrap}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.err{border-color:var(--red);color:var(--red)}
+
+/* ── EMPTY ── */
+.empty{text-align:center;padding:60px 22px;font-family:var(--mono);font-size:11px;color:var(--tx3)}
+.empty-ico{font-size:42px;margin-bottom:14px;display:block;opacity:.3}
+
+/* ── INSTALL ── */
+.install-bar{position:fixed;bottom:0;left:0;right:0;z-index:3000;background:var(--bg2);border-top:1px solid var(--bo2);padding:12px 18px;display:flex;align-items:center;gap:14px;transform:translateY(100%);transition:transform .3s}
+.install-bar.show{transform:translateY(0)}
+.install-txt{flex:1;font-family:var(--body);font-size:12px;color:var(--tx2)}
+.install-ttl{font-family:var(--cond);font-weight:700;font-size:14px;color:var(--tx)}
+.iclose{background:none;border:none;color:var(--tx3);cursor:pointer;font-size:17px;padding:3px}
+
+/* ── RESPONSIVE ── */
+@media(max-width:640px){
+
+/* ── PASSWORD SCREEN ── */
+.pw-screen{position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:0}
+.pw-screen.hidden{display:none}
+.pw-box{width:100%;max-width:380px;padding:0 24px}
+.pw-logo{display:flex;align-items:center;gap:12px;margin-bottom:40px}
+.pw-logo-box{width:48px;height:34px;background:var(--red);display:flex;align-items:center;justify-content:center;font-family:var(--cond);font-weight:900;font-size:20px;color:#fff;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)}
+.pw-logo-text{font-family:var(--cond);font-weight:700;font-size:22px;letter-spacing:.07em;text-transform:uppercase}
+.pw-logo-text span{color:var(--red)}
+.pw-title{font-family:var(--cond);font-weight:800;font-size:28px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px}
+.pw-sub{font-family:var(--mono);font-size:10px;color:var(--tx3);letter-spacing:.08em;margin-bottom:28px}
+.pw-label{font-family:var(--mono);font-size:9px;color:var(--tx3);text-transform:uppercase;letter-spacing:.1em;margin-bottom:6px;display:block}
+.pw-input{width:100%;background:var(--bg2);border:1px solid var(--bo2);color:var(--tx);font-family:var(--mono);font-size:16px;padding:14px 16px;outline:none;letter-spacing:.1em;transition:border-color .15s;margin-bottom:12px}
+.pw-input:focus{border-color:var(--red)}
+.pw-input.err{border-color:#f59e0b;animation:shake .3s ease}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.pw-btn{width:100%;padding:14px;background:var(--red);border:none;color:#fff;font-family:var(--cond);font-weight:700;font-size:15px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;transition:background .15s;margin-bottom:8px}
+.pw-btn:hover{background:var(--red-d)}
+.pw-err{font-family:var(--mono);font-size:10px;color:#f59e0b;text-align:center;height:16px;transition:opacity .2s}
+.pw-stripe{position:absolute;bottom:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--red),var(--red-d),transparent)}
+.pw-attempts{font-family:var(--mono);font-size:9px;color:var(--tx3);text-align:center;margin-top:12px}
+
+/* ── ABKÜRZUNGEN ── */
+.abbr-wrap{padding:22px;max-width:1000px}
+.abbr-search-box{margin-bottom:20px}
+.abbr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1px;background:var(--bo)}
+.abbr-card{background:var(--bg2);padding:16px 18px;cursor:default;transition:background .12s}
+.abbr-card:hover{background:var(--bg3)}
+.abbr-short{font-family:var(--cond);font-weight:900;font-size:26px;color:var(--red);line-height:1;margin-bottom:4px}
+.abbr-full{font-family:var(--body);font-weight:600;font-size:13px;color:var(--tx);margin-bottom:6px}
+.abbr-desc{font-family:var(--body);font-size:12px;color:var(--tx2);line-height:1.55}
+.abbr-cat{font-family:var(--mono);font-size:8px;color:var(--tx3);text-transform:uppercase;letter-spacing:.08em;margin-top:8px;padding-top:8px;border-top:1px solid var(--bo)}
+.abbr-cat-badge{display:inline-block;padding:1px 6px;background:var(--bg3);border:1px solid var(--bo2);font-family:var(--mono);font-size:8px;color:var(--tx3)}
+  .vgrid{grid-template-columns:1fr}
+  .ugrid{grid-template-columns:1fr}
+  .mgrid{grid-template-columns:1fr}
+  .shero{grid-template-columns:1fr 1fr}
+  .ph::after{display:none}
+  .bcols,.drow{grid-template-columns:52px 64px 1fr 64px}
+  .bcols .c4,.drow .d4{display:none}
+}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<header class="topbar">
+  <div class="logo-box">DB</div>
+  <div class="logo-name">Bahn<span>Info</span></div>
+  <div class="topbar-fill"></div>
+  <div class="status-pill">
+    <div class="sdot" id="sdot"></div>
+    <span id="stxt">ONLINE</span>
+  </div>
+</header>
+
+<!-- NAV -->
+<nav class="nav">
+  <div class="tab active" data-s="fahrzeuge">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="13" rx="2"/><path d="M16 20V6a2 2 0 00-2-2h-4a2 2 0 00-2 2v14"/></svg>
+    Fahrzeuge
+  </div>
+  <div class="tab" data-s="unternehmen">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9,22 9,12 15,12 15,22"/></svg>
+    Unternehmen
+  </div>
+  <div class="tab" data-s="karte">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1,6 1,22 8,18 16,22 23,18 23,2 16,6 8,2"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+    Karte
+  </div>
+  <div class="tab" data-s="statistiken">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+    Statistiken
+  </div>
+  <div class="tab" data-s="live">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>
+    Live
+  </div>
+  <div class="tab" data-s="abkuerzungen">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
+    Abkürzungen
+  </div>
+  <div class="tab" data-s="einstellungen">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+    Einstellungen
+  </div>
+</nav>
+
+<main>
+  <!-- FAHRZEUGE -->
+  <section class="sec active" id="sec-fahrzeuge">
+    <div class="ph" data-bg="ZÜGE">
+      <div class="ph-title">Fahrzeug<span>-Datenbank</span></div>
+      <div class="ph-sub" id="veh-meta">// D-A-CH · WIKIDATA · WIRD GELADEN…</div>
+    </div>
+    <div class="fbar" id="veh-fbar">
+      <input type="search" class="finput" id="veh-search" placeholder="Suche Fahrzeug, Hersteller, Kategorie…">
+      <button class="fbtn on" data-vf="alle">Alle</button>
+      <button class="fbtn" data-vf="Hochgeschwindigkeitszug">HGV</button>
+      <button class="fbtn" data-vf="Elektrolokomotive">E-Lok</button>
+      <button class="fbtn" data-vf="Diesellokomotive">Diesel-Lok</button>
+      <button class="fbtn" data-vf="Regionaltriebzug">Regional</button>
+      <button class="fbtn" data-vf="S-Bahn">S-Bahn</button>
+      <button class="fbtn" data-vf="Dampflokomotive">Dampf</button>
+      <button class="fbtn" data-vf="Intercity">IC/EC</button>
+    </div>
+    <div id="veh-grid"><div class="loading"><div class="spin"></div><div class="loading-txt">Lade Fahrzeugdaten via <span class="loading-step">Wikidata</span>…<br>Dies kann 10–20 Sekunden dauern.</div></div></div>
+  </section>
+
+  <!-- UNTERNEHMEN -->
+  <section class="sec" id="sec-unternehmen">
+    <div class="ph" data-bg="EVU">
+      <div class="ph-title">Eisenbahn<span>unternehmen</span></div>
+      <div class="ph-sub" id="op-meta">// D-A-CH · WIKIDATA</div>
+    </div>
+    <div class="fbar">
+      <input type="search" class="finput" id="op-search" placeholder="Suche Unternehmen, Land…">
+      <button class="fbtn on" data-of="alle">Alle</button>
+      <button class="fbtn" data-of="Deutschland">DE</button>
+      <button class="fbtn" data-of="Österreich">AT</button>
+      <button class="fbtn" data-of="Schweiz">CH</button>
+    </div>
+    <div id="op-grid"><div class="loading"><div class="spin"></div><div class="loading-txt">Lade Unternehmens­daten…</div></div></div>
+  </section>
+
+  <!-- KARTE -->
+  <section class="sec" id="sec-karte" style="position:relative">
+    <div id="map-sec">
+      <div id="map"></div>
+      <div class="mover">
+        <div class="mpanel">
+          <div class="mpanel-title">🗺 D-A-CH Netz</div>
+          <div class="mpanel-stat"><span>Gesamt</span><span>≈ 70.000 km</span></div>
+          <div class="mpanel-stat"><span>HGV (≥250 km/h)</span><span>1.620 km</span></div>
+          <div class="mpanel-stat"><span>Bahnhöfe DE</span><span>5.400</span></div>
+          <div class="mpanel-stat"><span>Elektrifiziert DE</span><span>61 %</span></div>
+        </div>
+        <div class="map-ctrl">
+          <button class="mctrl-btn on" id="lyr-rail" onclick="toggleLayer('rail')">Gleise</button>
+          <button class="mctrl-btn on" id="lyr-hgv"  onclick="toggleLayer('hgv')">HGV</button>
+          <button class="mctrl-btn on" id="lyr-nodes" onclick="toggleLayer('nodes')">Knoten</button>
+          <button class="mctrl-btn" id="lyr-orm" onclick="toggleLayer('orm')">ORM</button>
+        </div>
+        <div class="mlegend">
+          <div class="mleg-title">Legende</div>
+          <div class="mleg-item"><div class="mleg-line" style="background:#EC0016;height:4px"></div>HGV ≥ 250 km/h</div>
+          <div class="mleg-item"><div class="mleg-line" style="background:#FF6B35"></div>Hauptstrecke</div>
+          <div class="mleg-item"><div class="mleg-line" style="background:#555"></div>Nebenstrecke</div>
+          <div class="mleg-item"><div class="mleg-dot" style="background:#EC0016"></div>ICE-Knoten</div>
+          <div class="mleg-item"><div class="mleg-dot" style="background:#FF6B35;width:7px;height:7px"></div>IC-Knoten</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STATISTIKEN -->
+  <section class="sec" id="sec-statistiken">
+    <div class="ph" data-bg="STAT">
+      <div class="ph-title">Netz<span>statistiken</span></div>
+      <div class="ph-sub">// INFRASTRUKTURDATEN · D-A-CH · STAND 2024</div>
+    </div>
+    <div class="stats-wrap" id="stats-content"></div>
+  </section>
+
+  <!-- LIVE -->
+  <section class="sec" id="sec-live">
+    <div class="ph" data-bg="LIVE">
+      <div class="ph-title">Live<span> Abfahrten</span></div>
+      <div class="ph-sub">// ECHTZEIT · DB HAFAS · transport.rest API</div>
+    </div>
+    <div class="live-wrap">
+      <div class="search-box">
+        <div class="sb-title">▶ Bahnhof auswählen</div>
+        <div class="sb-row">
+          <div class="sw">
+            <input type="text" class="live-input" id="stn-input" placeholder="z.B. Hamburg Hbf, Zürich HB, Wien Hbf…">
+            <div class="sugg" id="sugg-list" style="display:none"></div>
+          </div>
+          <select class="live-input" id="dep-type" style="max-width:150px">
+            <option value="all">Alle Züge</option>
+            <option value="ic">ICE / IC / EC</option>
+            <option value="re">RE / RB</option>
+          </select>
+          <button class="sbtn" id="go-btn">Abfahrten</button>
+        </div>
+        <div class="api-note">
+          Daten: <a href="https://v6.db.transport.rest" target="_blank">v6.db.transport.rest</a> ·
+          FOSS API auf Basis der offiziellen DB Hafas-Schnittstelle · Kein API-Key nötig
+        </div>
+      </div>
+      <div id="live-board"></div>
+    </div>
+  </section>
+
+  <!-- EINSTELLUNGEN -->
+  <section class="sec" id="sec-einstellungen">
+    <div class="ph" data-bg="SET">
+      <div class="ph-title">Ein<span>stellungen</span></div>
+      <div class="ph-sub">// CACHE · DATEN · ENGINE-STATUS</div>
+    </div>
+    <div class="cache-panel">
+      <div class="sec-title">Engine Cache</div>
+      <div id="cache-info"></div>
+      <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn-ghost" onclick="refreshCache()">⟳ Cache leeren & neu laden</button>
+        <button class="btn-ghost" onclick="forceFetch()">⬇ Daten jetzt aktualisieren</button>
+      </div>
+      <div class="sec-title">Über BahnInfo</div>
+      <div style="font-family:var(--mono);font-size:11px;color:var(--tx2);line-height:1.9">
+        Version: 2.0 · PWA<br>
+        Fahrzeugdaten: <a href="https://www.wikidata.org" target="_blank" style="color:var(--red)">Wikidata (SPARQL)</a><br>
+        Streckendaten: <a href="https://www.openstreetmap.org" target="_blank" style="color:var(--red)">OpenRailwayMap / Overpass API</a><br>
+        Live-Abfahrten: <a href="https://v6.db.transport.rest" target="_blank" style="color:var(--red)">transport.rest</a><br>
+        Karte: <a href="https://leafletjs.com" target="_blank" style="color:var(--red)">Leaflet</a><br>
+        Fonts: Barlow Condensed + IBM Plex Mono<br>
+        Hosting: GitHub Pages (statisch, kein Backend)
+      </div>
+      <div class="sec-title">GitHub Pages Deployment</div>
+      <div style="font-family:var(--mono);font-size:11px;color:var(--tx2);line-height:2;background:var(--bg2);padding:14px;border:1px solid var(--bo)">
+        1. github.com → New repository → Public<br>
+        2. ZIP entpacken → Dateien ins Repo hochladen<br>
+        3. Settings → Pages → Branch: main → Save<br>
+        4. App läuft auf: https://DEINNAME.github.io/bahn-info<br>
+        <br>
+        Android: Chrome → ⋮ → "App installieren"<br>
+        Windows: Edge/Chrome → Adressleiste → Install-Icon
+      </div>
+    </div>
+  </section>  <!-- ABKÜRZUNGEN -->
+  <section class="sec" id="sec-abkuerzungen">
+    <div class="ph" data-bg="ABK">
+      <div class="ph-title">Abkürzungs<span>-Lexikon</span></div>
+      <div class="ph-sub">// BAHNBEGRIFFE · ZUGTYPEN · INFRASTRUKTUR · UNTERNEHMEN</div>
+    </div>
+    <div class="abbr-wrap">
+      <div class="fbar abbr-search-box" style="position:static">
+        <input type="search" class="finput" id="abbr-search" placeholder="Suche Abkürzung oder Begriff…">
+        <button class="fbtn on" data-af="alle">Alle</button>
+        <button class="fbtn" data-af="Zugtyp">Zugtypen</button>
+        <button class="fbtn" data-af="Unternehmen">Unternehmen</button>
+        <button class="fbtn" data-af="Infrastruktur">Infrastruktur</button>
+        <button class="fbtn" data-af="Fahrzeug">Fahrzeuge</button>
+        <button class="fbtn" data-af="Betrieb">Betrieb</button>
+      </div>
+      <div class="abbr-grid" id="abbr-grid"></div>
+    </div>
+  </section>
+
+</main>
+
+<!-- PASSWORD SCREEN -->
+<div class="pw-screen" id="pw-screen">
+  <div class="pw-box">
+    <div class="pw-logo">
+      <div class="pw-logo-box">DB</div>
+      <div class="pw-logo-text">Bahn<span>Info</span></div>
+    </div>
+    <div class="pw-title">Zugang</div>
+    <div class="pw-sub">// PRIVATES SYSTEM · PASSWORT ERFORDERLICH</div>
+    <label class="pw-label">Passwort</label>
+    <input type="password" class="pw-input" id="pw-input" placeholder="••••••••" autocomplete="current-password">
+    <button class="pw-btn" id="pw-btn">Einloggen</button>
+    <div class="pw-err" id="pw-err"></div>
+    <div class="pw-attempts" id="pw-attempts"></div>
+  </div>
+  <div class="pw-stripe"></div>
+</div>
+<div class="overlay" id="veh-modal">
+  <div class="modal">
+    <div class="modal-accent"></div>
+    <button class="mclose" id="veh-mclose">✕</button>
+    <div class="modal-hdr">
+      <div>
+        <div class="modal-title" id="m-name"></div>
+        <div class="modal-sub" id="m-sub"></div>
+        <div style="margin-top:7px" id="m-tags"></div>
+      </div>
+      <div class="modal-vmax" id="m-vmaxbox"></div>
+    </div>
+    <div class="modal-body">
+      <div class="mgrid" id="m-grid"></div>
+      <p class="mdesc" id="m-desc"></p>
+      <div id="m-wiki"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="install-bar" id="inst-bar">
+  <div class="install-txt"><div class="install-ttl">App installieren</div>BahnInfo als PWA auf diesem Gerät</div>
+  <button class="sbtn" id="inst-btn">Installieren</button>
+  <button class="iclose" id="inst-close">✕</button>
+</div>
+
+<script src="./engine.js"></script>
+<script>
+'use strict';
+
+// ═══ STATE ═══════════════════════════════════
+const S = {
+  vehicles: [], operators: [], routes: [],
+  vFilter: 'alle', oFilter: 'alle',
+  selStation: null,
+  map: null, mapLayers: {}, mapReady: false,
+  installPrompt: null
+};
+
+// ═══ NAVIGATION ══════════════════════════════
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => {
+    const s = t.dataset.s;
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.sec').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    document.getElementById('sec-' + s).classList.add('active');
+    if (s === 'karte' && !S.mapReady) initMap();
+    if (s === 'statistiken') renderStats();
+    if (s === 'einstellungen') renderCacheInfo();
+  });
+});
+
+// ═══ LOAD DATA ═══════════════════════════════
+async function loadAll() {
+  // Vehicles
+  try {
+    showLoading('veh-grid', 'Wikidata: Fahrzeuge (D-A-CH)…');
+    S.vehicles = await ENGINE.getVehicles();
+    renderVehicles();
+    const m = ENGINE.analyzeVehicles(S.vehicles);
+    document.getElementById('veh-meta').textContent =
+      `// ${m.total} FAHRZEUGE · D-A-CH · WIKIDATA`;
+  } catch(e) {
+    document.getElementById('veh-grid').innerHTML =
+      `<div class="empty"><span class="empty-ico">⚠</span>Fehler beim Laden: ${esc(e.message)}<br><br><button class="btn-ghost" onclick="loadAll()">Erneut versuchen</button></div>`;
+    toast('Wikidata-Fehler: ' + e.message, true);
+  }
+
+  // Operators
+  try {
+    S.operators = await ENGINE.getOperators();
+    renderOperators();
+    document.getElementById('op-meta').textContent =
+      `// ${S.operators.length} UNTERNEHMEN · D-A-CH · WIKIDATA`;
+  } catch(e) {
+    document.getElementById('op-grid').innerHTML =
+      `<div class="empty"><span class="empty-ico">⚠</span>${esc(e.message)}</div>`;
+  }
+}
+
+function showLoading(id, msg) {
+  document.getElementById(id).innerHTML = `
+    <div class="loading">
+      <div class="spin"></div>
+      <div class="loading-txt">Lade via <span class="loading-step">${esc(msg)}</span><br>Bitte warten…</div>
+    </div>`;
+}
+
+// ═══ VEHICLES ════════════════════════════════
+function renderVehicles() {
+  const q   = document.getElementById('veh-search').value.toLowerCase();
+  const cat = S.vFilter;
+  let data  = S.vehicles;
+  if (cat !== 'alle') data = data.filter(v => v.kategorie === cat || v.kategorie.startsWith(cat));
+  if (q)  data = data.filter(v =>
+    v.bezeichnung.toLowerCase().includes(q) ||
+    v.hersteller.toLowerCase().includes(q) ||
+    v.kategorie.toLowerCase().includes(q) ||
+    (v.antrieb||'').toLowerCase().includes(q) ||
+    (v.land||'').toLowerCase().includes(q)
+  );
+  if (!data.length) {
+    document.getElementById('veh-grid').innerHTML =
+      `<div class="empty" style="grid-column:1/-1"><span class="empty-ico">🚂</span>Keine Fahrzeuge gefunden</div>`;
+    return;
+  }
+  document.getElementById('veh-grid').innerHTML =
+    `<div class="vgrid">${data.map(v => vehicleCard(v)).join('')}</div>`;
+}
+
+function vehicleCard(v) {
+  const sc = statusClass(v.status);
+  return `<div class="vcard" onclick="openVModal('${esc(v.id)}')">
+    <div class="vcard-inner">
+      <div class="vcard-top">
+        <div>
+          <div class="vname">${esc(v.bezeichnung)}</div>
+          <div class="vbr">${esc(v.hersteller||'—')} · ${esc(v.land||'')}</div>
+        </div>
+        ${v.vMax ? `<div><div class="vmax-num">${v.vMax}</div><span class="vmax-u">km/h</span></div>` : ''}
+      </div>
+      <div class="vstats">
+        <div><div class="vstat-l">Antrieb</div><div class="vstat-v">${esc(v.antrieb||'—')}</div></div>
+        <div><div class="vstat-l">Leistung</div><div class="vstat-v">${esc(v.leistung||'—')}</div></div>
+        <div><div class="vstat-l">In Dienst</div><div class="vstat-v">${v.inDienst||'—'}</div></div>
+        <div><div class="vstat-l">Baujahr</div><div class="vstat-v">${esc(v.baujahre||'—')}</div></div>
+      </div>
+      <div class="vcard-foot">
+        <div class="tag">${esc(v.kategorie)}</div>
+        <div class="tag ${sc}">${esc(v.status)}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function statusClass(s) {
+  if (!s) return '';
+  if (s.includes('Einsatz')) return 'g';
+  if (s.includes('Histor') || s.includes('Museum')) return 'y';
+  return '';
+}
+
+// Filter buttons
+document.querySelectorAll('[data-vf]').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('[data-vf]').forEach(x => x.classList.remove('on'));
+    b.classList.add('on'); S.vFilter = b.dataset.vf; renderVehicles();
+  });
+});
+document.getElementById('veh-search').addEventListener('input', renderVehicles);
+
+// Modal
+function openVModal(id) {
+  const v = S.vehicles.find(x => x.id === id);
+  if (!v) return;
+  document.getElementById('m-name').textContent = v.bezeichnung;
+  document.getElementById('m-sub').textContent  = v.kategorie + ' · ' + (v.land||'') + ' · ' + v.hersteller;
+  document.getElementById('m-tags').innerHTML   = `<div class="tag ${statusClass(v.status)}">${esc(v.status)}</div>`;
+  document.getElementById('m-vmaxbox').innerHTML = v.vMax
+    ? `<div class="num">${v.vMax}</div><span class="u">km/h vMax</span>` : '';
+  document.getElementById('m-grid').innerHTML = [
+    ['Hersteller', v.hersteller],
+    ['Antrieb', v.antrieb],
+    ['Leistung', v.leistung],
+    ['In Dienst', v.inDienst],
+    ['Baujahr', v.baujahre],
+    ['Land', v.land],
+    ['Kategorie', v.kategorie],
+    ['Wikidata-ID', v.qid],
+  ].map(([l,val]) => `<div class="mstat"><div class="mstat-l">${l}</div><div class="mstat-v">${esc(val||'—')}</div></div>`).join('');
+  document.getElementById('m-desc').textContent = v.beschreibung || 'Keine Beschreibung in Wikidata hinterlegt.';
+  document.getElementById('m-wiki').innerHTML = v.wikidataUrl
+    ? `<a class="wdlink" href="${v.wikidataUrl}" target="_blank">↗ Wikidata-Eintrag öffnen</a>` : '';
+  document.getElementById('veh-modal').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+document.getElementById('veh-mclose').addEventListener('click', closeVModal);
+document.getElementById('veh-modal').addEventListener('click', e => { if(e.target===e.currentTarget) closeVModal(); });
+function closeVModal() { document.getElementById('veh-modal').classList.remove('open'); document.body.style.overflow=''; }
+document.addEventListener('keydown', e => { if(e.key==='Escape') closeVModal(); });
+
+// ═══ OPERATORS ═══════════════════════════════
+function renderOperators() {
+  const q = document.getElementById('op-search').value.toLowerCase();
+  const f = S.oFilter;
+  let data = S.operators;
+  if (f !== 'alle') data = data.filter(o => o.land === f);
+  if (q)  data = data.filter(o =>
+    o.name.toLowerCase().includes(q) ||
+    (o.land||'').toLowerCase().includes(q) ||
+    (o.beschreibung||'').toLowerCase().includes(q)
+  );
+  if (!data.length) {
+    document.getElementById('op-grid').innerHTML = `<div class="empty"><span class="empty-ico">🏢</span>Keine Unternehmen gefunden</div>`;
+    return;
+  }
+  document.getElementById('op-grid').innerHTML = `<div class="ugrid">${data.map(opCard).join('')}</div>`;
+}
+function opCard(o) {
+  return `<div class="ucard">
+    <div class="ucard-stripe" style="background:${o.farbe}"></div>
+    <div class="ucard-hdr">
+      <div class="ulogo" style="background:${o.farbe}">${esc(o.kuerzel)}</div>
+      <div>
+        <div class="uname">${esc(o.name)}</div>
+        <div class="umeta">${o.gruendung ? 'Gegr. ' + o.gruendung + ' · ' : ''}${esc(o.land||'')} · ${esc(o.hauptsitz||'—')}</div>
+      </div>
+    </div>
+    <div class="udesc">${esc(o.beschreibung||'Keine Beschreibung verfügbar.')}</div>
+    <div class="ustats">
+      ${o.mitarbeiter ? `<div><div class="ustat-v">${o.mitarbeiter.toLocaleString('de')}</div><div class="ustat-l">Mitarbeiter</div></div>` : ''}
+      ${o.website ? `<a class="wikilink" href="${o.website}" target="_blank">🌐 Website</a>` : ''}
+      ${o.wikidataUrl ? `<a class="wikilink" href="${o.wikidataUrl}" target="_blank">↗ Wikidata</a>` : ''}
+    </div>
+  </div>`;
+}
+document.querySelectorAll('[data-of]').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('[data-of]').forEach(x => x.classList.remove('on'));
+    b.classList.add('on'); S.oFilter = b.dataset.of; renderOperators();
+  });
+});
+document.getElementById('op-search').addEventListener('input', renderOperators);
+
+// ═══ KARTE ═══════════════════════════════════
+function initMap() {
+  S.mapReady = true;
+  const map = L.map('map', { center:[48.5,10.0], zoom:6, zoomControl:true });
+  S.map = map;
+
+  const baseLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution:'© OpenStreetMap contributors', maxZoom:19
+  }).addTo(map);
+
+  // OpenRailwayMap
+  const ormLayer = L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', {
+    attribution:'© OpenRailwayMap (ODbL)', maxZoom:19, opacity:0.75
+  });
+
+  // HGV lines (hardcoded key NBS corridors as GeoJSON)
+  const hgvLines = L.geoJSON({
+    type:'FeatureCollection', features:[
+      // Köln–Frankfurt NBS
+      {type:'Feature',properties:{name:'Köln–Frankfurt NBS',vmax:300},geometry:{type:'LineString',coordinates:[[6.959,50.943],[7.18,50.85],[7.48,50.67],[7.83,50.4],[8.1,50.22],[8.38,50.12],[8.63,50.107]]}},
+      // Hannover–Würzburg NBS
+      {type:'Feature',properties:{name:'Hannover–Würzburg NBS',vmax:280},geometry:{type:'LineString',coordinates:[[9.741,52.376],[9.9,52.1],[10.1,51.8],[10.3,51.5],[10.5,51.2],[10.6,50.8],[10.64,50.42],[9.93,49.80]]}},
+      // Mannheim–Stuttgart NBS
+      {type:'Feature',properties:{name:'Mannheim–Stuttgart NBS',vmax:280},geometry:{type:'LineString',coordinates:[[8.47,49.48],[8.72,49.28],[8.85,49.0],[9.18,48.78]]}},
+      // Nürnberg–München NBS
+      {type:'Feature',properties:{name:'Nürnberg–Ingolstadt–München NBS',vmax:300},geometry:{type:'LineString',coordinates:[[11.083,49.446],[11.3,49.0],[11.42,48.74],[11.58,48.49],[11.558,48.14]]}},
+      // Erfurt–Leipzig/Halle VDE8
+      {type:'Feature',properties:{name:'Erfurt–Leipzig VDE 8',vmax:300},geometry:{type:'LineString',coordinates:[[11.039,50.973],[11.5,51.1],[11.9,51.25],[12.38,51.34]]}},
+      // Berlin–Erfurt VDE 8.2
+      {type:'Feature',properties:{name:'Berlin–Erfurt VDE 8.2',vmax:300},geometry:{type:'LineString',coordinates:[[13.369,52.525],[13.1,52.3],[12.5,51.8],[12.0,51.4],[11.55,51.1],[11.039,50.973]]}}
+    ]
+  }, {
+    style: f => ({ color:'#EC0016', weight:4, opacity:0.9,
+      dashArray: null }),
+    onEachFeature: (f,l) => l.bindPopup(`
+      <div style="font-family:monospace;font-size:12px;background:#1C1C1C;color:#E8E8E8;padding:10px;border:none">
+        <strong style="color:#EC0016">HGV-Neubaustrecke</strong><br>
+        ${f.properties.name}<br>
+        <span style="color:#999">vMax: ${f.properties.vmax} km/h</span>
+      </div>`, {className:'dark-popup'})
+  }).addTo(map);
+
+  // ICE nodes
+  const iceNodes = [
+    {n:'Hamburg Hbf', lat:53.553, lng:10.007, type:'ice'},
+    {n:'Berlin Hbf', lat:52.525, lng:13.369, type:'ice'},
+    {n:'Frankfurt Hbf', lat:50.107, lng:8.663, type:'ice'},
+    {n:'München Hbf', lat:48.140, lng:11.558, type:'ice'},
+    {n:'Köln Hbf', lat:50.943, lng:6.959, type:'ice'},
+    {n:'Düsseldorf Hbf', lat:51.220, lng:6.794, type:'ice'},
+    {n:'Stuttgart Hbf', lat:48.784, lng:9.182, type:'ice'},
+    {n:'Hannover Hbf', lat:52.377, lng:9.741, type:'ice'},
+    {n:'Nürnberg Hbf', lat:49.446, lng:11.083, type:'ice'},
+    {n:'Leipzig Hbf', lat:51.345, lng:12.381, type:'ice'},
+    {n:'Dresden Hbf', lat:51.040, lng:13.732, type:'ice'},
+    {n:'Erfurt Hbf', lat:50.973, lng:11.039, type:'ice'},
+    // AT nodes
+    {n:'Wien Hbf', lat:48.185, lng:16.376, type:'ic'},
+    {n:'Innsbruck Hbf', lat:47.263, lng:11.400, type:'ic'},
+    {n:'Salzburg Hbf', lat:47.812, lng:13.046, type:'ic'},
+    // CH nodes
+    {n:'Zürich HB', lat:47.378, lng:8.540, type:'ic'},
+    {n:'Bern Hbf', lat:46.949, lng:7.439, type:'ic'},
+    {n:'Basel SBB', lat:47.547, lng:7.589, type:'ic'},
+  ];
+
+  const mkIcon = (type) => L.divIcon({
+    className:'',
+    html:`<div style="width:${type==='ice'?10:8}px;height:${type==='ice'?10:8}px;background:${type==='ice'?'#EC0016':'#FF6B35'};border-radius:50%;border:2px solid #fff;box-shadow:0 0 6px rgba(0,0,0,.6)"></div>`,
+    iconSize:[10,10], iconAnchor:[5,5]
+  });
+
+  const nodesGroup = L.layerGroup();
+  iceNodes.forEach(node => {
+    L.marker([node.lat, node.lng], {icon:mkIcon(node.type)})
+      .bindPopup(`<div style="font-family:monospace;font-size:12px;background:#1C1C1C;color:#E8E8E8;padding:10px"><strong style="color:#EC0016">⬤ ${node.type.toUpperCase()}-Knoten</strong><br>${node.n}</div>`, {className:'dark-popup'})
+      .addTo(nodesGroup);
+  });
+  nodesGroup.addTo(map);
+
+  S.mapLayers = { rail:baseLayer, hgv:hgvLines, nodes:nodesGroup, orm:ormLayer };
+
+  // Dark popup style
+  const st = document.createElement('style');
+  st.textContent = `
+    .dark-popup .leaflet-popup-content-wrapper{background:#1C1C1C!important;color:#E8E8E8!important;border:1px solid #333!important;border-radius:0!important;padding:0!important;box-shadow:0 4px 24px rgba(0,0,0,.8)!important}
+    .dark-popup .leaflet-popup-content{margin:0}
+    .dark-popup .leaflet-popup-tip{background:#1C1C1C!important}
+    .dark-popup .leaflet-popup-close-button{color:#999!important}
+    .leaflet-control-zoom a{background:#1C1C1C!important;color:#E8E8E8!important;border-color:#333!important}
+    .leaflet-control-attribution{background:rgba(13,13,13,.9)!important;color:#555!important;font-size:8px!important}
+  `;
+  document.head.appendChild(st);
+}
+
+function toggleLayer(key) {
+  const btn = document.getElementById('lyr-' + key);
+  const layer = S.mapLayers[key];
+  if (!layer || !S.map) return;
+  if (S.map.hasLayer(layer)) {
+    S.map.removeLayer(layer);
+    btn.classList.remove('on');
+  } else {
+    S.map.addLayer(layer);
+    btn.classList.add('on');
+  }
+}
+
+// ═══ STATISTIKEN ═════════════════════════════
+function renderStats() {
+  const el = document.getElementById('stats-content');
+  if (el.innerHTML.trim()) return;
+  const dach = [
+    {land:'Deutschland 🇩🇪', km:33400, bahnhoefe:5400, elek:61, hgv:1620},
+    {land:'Österreich 🇦🇹',   km:4900,  bahnhoefe:1050, elek:72, hgv:0},
+    {land:'Schweiz 🇨🇭',      km:5319,  bahnhoefe:1860, elek:100, hgv:0},
+  ];
+  const maxKm = Math.max(...dach.map(d=>d.km));
+  el.innerHTML = `
+    <div class="shero">
+      ${[
+        {n:'70.000+', u:'km', l:'Schienennetz D-A-CH', s:'Gesamt inkl. AT + CH'},
+        {n:'1.620', u:'km', l:'HGV-Trassen DE', s:'Neubaustrecken ≥250 km/h'},
+        {n:'8.310', u:'', l:'Bahnhöfe D-A-CH', s:'5400 DE + 1050 AT + 1860 CH'},
+        {n:'77', u:'%', l:'Elektrifiziert (Ø D-A-CH)', s:'CH: 100%, AT: 72%, DE: 61%'},
+        {n:'40.000', u:'', l:'Züge täglich (DE)', s:'Fern- & Nahverkehr'},
+        {n:'377 Mio.', u:'', l:'Fahrgäste/Jahr AT+CH+DE', s:'Personenverkehr gesamt'},
+      ].map(s=>`<div class="shcard"><div class="shnum">${s.n}<span class="shunit">${s.u}</span></div><div class="shlabel">${s.l}</div><div class="shsub">${s.s}</div></div>`).join('')}
+    </div>
+    <div class="sec-title">D-A-CH Netze im Vergleich</div>
+    <table class="stbl">
+      <thead><tr><th>Land</th><th style="text-align:right">Netz-km</th><th style="min-width:130px">Anteil</th><th style="text-align:right">Bahnhöfe</th><th style="text-align:right">Elektrifiziert</th></tr></thead>
+      <tbody>
+        ${dach.map(d=>`<tr>
+          <td>${d.land}</td>
+          <td class="n">${d.km.toLocaleString('de')}</td>
+          <td><div class="pbar-wrap"><div class="pbar"><div class="pbar-fill" style="width:${(d.km/maxKm*100).toFixed(0)}%"></div></div><span style="font-family:var(--mono);font-size:8px;color:var(--tx3)">${(d.km/(33400+4900+5319)*100).toFixed(0)}%</span></div></td>
+          <td class="n">${d.bahnhoefe.toLocaleString('de')}</td>
+          <td class="n">${d.elek}%</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+    <div class="sec-title">Deutsche HGV-Neubaustrecken</div>
+    <table class="stbl">
+      <thead><tr><th>Strecke</th><th style="text-align:right">Länge</th><th style="text-align:right">Vmax</th><th style="text-align:right">Eröffnung</th></tr></thead>
+      <tbody>
+        ${[
+          ['Hannover–Würzburg NBS','327 km','280 km/h','1991'],
+          ['Mannheim–Stuttgart NBS','99 km','280 km/h','1991'],
+          ['Köln–Frankfurt NBS','177 km','300 km/h','2002'],
+          ['Nürnberg–Ingolstadt NBS','89 km','300 km/h','2006'],
+          ['Ingolstadt–München NBS','85 km','300 km/h','2006'],
+          ['Erfurt–Leipzig VDE 8','123 km','300 km/h','2015'],
+          ['Berlin–Erfurt VDE 8.2','191 km','300 km/h','2017'],
+        ].map(([n,km,vmax,e])=>`<tr><td>${n}</td><td class="n">${km}</td><td class="n">${vmax}</td><td class="n">${e}</td></tr>`).join('')}
+      </tbody>
+    </table>
+    <div style="height:40px"></div>`;
+}
+
+// ═══ LIVE ABFAHRTEN ══════════════════════════
+let sdebounce;
+document.getElementById('stn-input').addEventListener('input', e => {
+  clearTimeout(sdebounce);
+  const q = e.target.value.trim();
+  if (q.length < 2) { hideSugg(); return; }
+  sdebounce = setTimeout(() => loadSugg(q), 280);
+});
+document.getElementById('stn-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && S.selStation) { hideSugg(); loadDeps(); }
+});
+document.getElementById('go-btn').addEventListener('click', () => {
+  if (!S.selStation) { toast('Bitte Bahnhof aus der Liste wählen', true); return; }
+  loadDeps();
+});
+
+async function loadSugg(q) {
+  try {
+    const res = await ENGINE.searchStation(q);
+    const list = document.getElementById('sugg-list');
+    if (!res || !res.length) { hideSugg(); return; }
+    list.innerHTML = res.map(s => `
+      <div class="sugg-item" onclick="selStn('${esc(s.id)}','${esc(s.name)}')">
+        <div class="sname">${esc(s.name)}</div>
+        <div class="sid">${s.id||''}</div>
+      </div>`).join('');
+    list.style.display = 'block';
+  } catch { hideSugg(); }
+}
+function hideSugg() { document.getElementById('sugg-list').style.display = 'none'; }
+function selStn(id, name) {
+  S.selStation = {id, name};
+  document.getElementById('stn-input').value = name;
+  hideSugg();
+}
+document.addEventListener('click', e => { if(!e.target.closest('.sw')) hideSugg(); });
+
+async function loadDeps() {
+  document.getElementById('live-board').innerHTML = `<div class="loading"><div class="spin"></div><div class="loading-txt">Lade Echtzeitdaten für <span class="loading-step">${esc(S.selStation.name)}</span>…</div></div>`;
+  try {
+    const type = document.getElementById('dep-type').value;
+    const deps = await ENGINE.getDepartures(S.selStation.id, {
+      onlyIC: type === 'ic'
+    });
+    renderBoard(deps);
+  } catch(e) {
+    document.getElementById('live-board').innerHTML = `<div class="empty"><span class="empty-ico">⚠</span>Fehler: ${esc(e.message)}</div>`;
+  }
+}
+
+function renderBoard(deps) {
+  if (!deps || !deps.length) {
+    document.getElementById('live-board').innerHTML = `<div class="empty"><span class="empty-ico">🚆</span>Keine Abfahrten gefunden</div>`;
+    return;
+  }
+  const summary = ENGINE.analyzeDepartures(deps);
+  document.getElementById('live-board').innerHTML = `
+    <div class="ai-box"><span class="ai-lbl">◉ AUTO-ANALYSE</span>${esc(summary)}</div>
+    <div class="board">
+      <div class="board-hdr">
+        <div><div class="board-title">▶ ${esc(S.selStation.name)}</div><div class="board-meta">${new Date().toLocaleTimeString('de')} Uhr · ${deps.length} Züge</div></div>
+        <button class="brefresh" onclick="loadDeps()">⟳</button>
+      </div>
+      <div class="bcols"><div>Zeit</div><div>Linie</div><div>Ziel</div><div class="c4">Gleis</div><div>Status</div></div>
+      ${deps.slice(0,25).map((d,i)=>depRow(d,i)).join('')}
+    </div>`;
+}
+
+function depRow(d, i) {
+  const planned = d.plannedWhen ? new Date(d.plannedWhen) : null;
+  const actual  = d.when ? new Date(d.when) : planned;
+  const delay   = d.delay ? Math.round(d.delay/60) : 0;
+  const cancelled = d.cancelled;
+  const tStr  = planned ? planned.toLocaleTimeString('de',{hour:'2-digit',minute:'2-digit'}) : '—';
+  const tActual = actual && delay ? actual.toLocaleTimeString('de',{hour:'2-digit',minute:'2-digit'}) : null;
+  const line  = d.line || {};
+  const lc    = lineColor(line.product, line.name||'');
+  const dest  = d.destination?.name || '—';
+  const plat  = d.plannedPlatform || d.platform || '—';
+  const platActual = d.platform || plat;
+  const platChanged = platActual !== plat && !cancelled;
+  const late  = delay > 0 && !cancelled;
+  const delayClass = delay > 15 ? 'delay-high' : delay > 5 ? 'delay-mid' : 'delay-low';
+  const rowClass = cancelled ? 'is-cancel' : late ? 'is-late' : '';
+
+  return `<div class="drow ${rowClass}" style="animation-delay:${i*.03}s">
+    <div>
+      <div class="dtime ${late||cancelled?'late':''}">${esc(tStr)}</div>
+      ${tActual&&late ? `<div style="font-family:var(--mono);font-size:8px;color:var(--tx2)">→ ${esc(tActual)}</div>` : ''}
+      ${late ? `<div class="ddel ${delayClass}">+${delay} min</div>` : ''}
+      ${cancelled ? `<div style="font-family:var(--mono);font-size:8px;color:#f59e0b;font-weight:600">ENTFÄLLT</div>` : ''}
+    </div>
+    <div><div class="dline" style="background:${lc.bg};color:${lc.fg}">${esc(line.name||'?')}</div></div>
+    <div style="overflow:hidden">
+      <div class="ddest ${cancelled?'late':''}">${esc(dest)}</div>
+      ${d.remarks?.length ? `<div class="dvia">${esc(d.remarks[0].text?.substring(0,38)||'')}</div>` : ''}
+    </div>
+    <div class="d4 ${platChanged?'plat-changed':''}">
+      <div class="dplat">${esc(platActual)}</div>
+      <div class="dplat-l">${platChanged?'⚠ Geändert':'Gleis'}</div>
+    </div>
+    <div class="dst ${cancelled?'cancel':late?'late':'ok'}">
+      ${cancelled ? '⛔ ENTF.' : late ? `<span class="${delayClass}">+${delay}min</span>` : '✓ pünktl.'}
+    </div>
+  </div>`;
+}
+
+function lineColor(product, name) {
+  const p = (product||'').toLowerCase();
+  if (p==='nationalexpress'||name.startsWith('ICE')) return {bg:'#EC0016',fg:'#fff'};
+  if (p==='national'||name.startsWith('IC')||name.startsWith('EC')) return {bg:'#CC0016',fg:'#fff'};
+  if (name.startsWith('RE')) return {bg:'#003063',fg:'#fff'};
+  if (name.startsWith('RB')) return {bg:'#006CB7',fg:'#fff'};
+  if (p==='suburban'||name.startsWith('S')) return {bg:'#008D4F',fg:'#fff'};
+  if (name.startsWith('U')) return {bg:'#003063',fg:'#fff'};
+  if (p==='tram') return {bg:'#BE1414',fg:'#fff'};
+  return {bg:'#333',fg:'#fff'};
+}
+
+// ═══ SETTINGS ════════════════════════════════
+function renderCacheInfo() {
+  const info = ENGINE.cacheInfo();
+  const el = document.getElementById('cache-info');
+  if (!info.length) { el.innerHTML = `<div class="cache-row"><div class="cache-key" style="color:var(--tx3)">Kein Cache vorhanden</div></div>`; return; }
+  el.innerHTML = info.map(c=>`<div class="cache-row"><div class="cache-key">${esc(c.key)}</div><div class="cache-age">${esc(c.age)}</div><div class="cache-exp">noch ${esc(c.expires)}</div></div>`).join('');
+}
+function refreshCache() { ENGINE.clearCache(); toast('Cache geleert'); renderCacheInfo(); }
+async function forceFetch() {
+  toast('Aktualisiere Daten…');
+  try {
+    S.vehicles  = await ENGINE.getVehicles(true);
+    S.operators = await ENGINE.getOperators(true);
+    renderVehicles(); renderOperators(); renderCacheInfo();
+    toast('Daten aktualisiert ✓');
+  } catch(e) { toast('Fehler: ' + e.message, true); }
+}
+
+// ═══ ONLINE / OFFLINE ════════════════════════
+function checkOnline() {
+  const on = navigator.onLine;
+  document.getElementById('sdot').className = 'sdot' + (on?'':' off');
+  document.getElementById('stxt').textContent = on ? 'ONLINE' : 'OFFLINE';
+  if (!on) toast('Offline – gecachte Daten');
+}
+window.addEventListener('online', checkOnline);
+window.addEventListener('offline', checkOnline);
+checkOnline();
+
+// ═══ PWA ═════════════════════════════════════
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./service-worker.js').catch(console.error);
+}
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); S.installPrompt = e;
+  setTimeout(() => document.getElementById('inst-bar').classList.add('show'), 2500);
+});
+document.getElementById('inst-btn').addEventListener('click', async () => {
+  if (!S.installPrompt) return;
+  S.installPrompt.prompt();
+  await S.installPrompt.userChoice;
+  document.getElementById('inst-bar').classList.remove('show');
+  S.installPrompt = null;
+});
+document.getElementById('inst-close').addEventListener('click', () => {
+  document.getElementById('inst-bar').classList.remove('show');
+});
+
+// ═══ UTILS ═══════════════════════════════════
+function esc(s) {
+  if (s == null) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function toast(msg, err=false) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast on' + (err?' err':'');
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.classList.remove('on'), 3200);
+}
+
+// ═══ PASSWORD PROTECTION ═════════════════════
+// Change this to whatever password you want!
+const APP_PASSWORD = 'bahn2024';
+const PW_KEY = 'bi_auth';
+const MAX_TRIES = 5;
+let pwAttempts = parseInt(sessionStorage.getItem('bi_tries')||'0');
+
+function checkAuth() {
+  // Already logged in this session?
+  if (sessionStorage.getItem(PW_KEY) === '1') {
+    document.getElementById('pw-screen').classList.add('hidden');
+    return;
+  }
+  // Show password screen
+  document.getElementById('pw-screen').classList.remove('hidden');
+  updateAttempts();
+  const input = document.getElementById('pw-input');
+  const btn   = document.getElementById('pw-btn');
+  input.addEventListener('keydown', e => { if(e.key==='Enter') tryLogin(); });
+  btn.addEventListener('click', tryLogin);
+  input.focus();
+}
+
+function tryLogin() {
+  const val = document.getElementById('pw-input').value;
+  const input = document.getElementById('pw-input');
+  const errEl = document.getElementById('pw-err');
+  if (val === APP_PASSWORD) {
+    sessionStorage.setItem(PW_KEY, '1');
+    sessionStorage.removeItem('bi_tries');
+    document.getElementById('pw-screen').classList.add('hidden');
+    toast('Willkommen! ✓');
+  } else {
+    pwAttempts++;
+    sessionStorage.setItem('bi_tries', pwAttempts);
+    input.value = '';
+    input.classList.add('err');
+    setTimeout(() => input.classList.remove('err'), 400);
+    if (pwAttempts >= MAX_TRIES) {
+      errEl.textContent = 'Zu viele Versuche. Bitte Seite neu laden.';
+      document.getElementById('pw-btn').disabled = true;
+      document.getElementById('pw-input').disabled = true;
+    } else {
+      errEl.textContent = 'Falsches Passwort';
+      setTimeout(() => { errEl.textContent = ''; }, 2000);
+    }
+    updateAttempts();
+    input.focus();
+  }
+}
+
+function updateAttempts() {
+  const el = document.getElementById('pw-attempts');
+  if (pwAttempts > 0) {
+    const left = MAX_TRIES - pwAttempts;
+    el.textContent = `${left} Versuch${left!==1?'e':''} verbleibend`;
+  }
+}
+
+// ═══ ABKÜRZUNGEN ═════════════════════════════
+const ABBR_DATA = [
+  // Zugtypen
+  {k:'ICE', f:'Intercity-Express', d:'Hochgeschwindigkeitszug der DB; fährt bis zu 300 km/h auf Neubaustrecken und wichtigen Hauptstrecken.', c:'Zugtyp'},
+  {k:'IC', f:'Intercity', d:'Fernverkehrszug der DB für Verbindungen zwischen Großstädten; fährt bis ca. 200 km/h.', c:'Zugtyp'},
+  {k:'EC', f:'EuroCity', d:'Internationaler Fernverkehrszug, verkehrt grenzüberschreitend in Europa (z.B. DE–AT–CH–IT).', c:'Zugtyp'},
+  {k:'EN', f:'EuroNight', d:'Internationaler Nachtzug in Europa; ÖBB Nightjet ist das prominenteste Beispiel.', c:'Zugtyp'},
+  {k:'RE', f:'RegionalExpress', d:'Schneller Regionalzug mit weniger Halten; verbindet größere Städte im Nahverkehr.', c:'Zugtyp'},
+  {k:'RB', f:'Regionalbahn', d:'Langsamer Nahverkehrszug, hält an allen Stationen; für den Flächenverkehr.', c:'Zugtyp'},
+  {k:'S', f:'S-Bahn', d:'Stadtschnellbahn; dicht getakteter Schienenverkehr in Ballungsräumen (Hamburg, München, Berlin…).', c:'Zugtyp'},
+  {k:'U', f:'U-Bahn', d:'Untergrundschnellbahn; vollständig vom Straßenverkehr getrennte Stadtbahn.', c:'Zugtyp'},
+  {k:'TGV', f:'Train à Grande Vitesse', d:'Hochgeschwindigkeitszug der französischen SNCF; bis 320 km/h. Fährt auch nach Deutschland.', c:'Zugtyp'},
+  {k:'RJ', f:'Railjet', d:'Österreichischer Hochgeschwindigkeitszug der ÖBB; bis 230 km/h. Auch in D und CH.', c:'Zugtyp'},
+  {k:'CNL', f:'CityNightLine', d:'Ehemaliges Nachtzugnetz der DB, 2016 eingestellt. Nachfolge: ÖBB Nightjet.', c:'Zugtyp'},
+  {k:'ALC', f:'Alstom Coradia', d:'Triebzugfamilie von Alstom (LINT, Coradia, Avelia); weit verbreitet im Nahverkehr.', c:'Zugtyp'},
+  {k:'MEX', f:'Metro Express', d:'Markenname für beschleunigte Nahverkehrsverbindungen in einigen Bundesländern.', c:'Zugtyp'},
+  // Fahrzeuge
+  {k:'BR', f:'Baureihe', d:'Offizielle Bezeichnung für eine Fahrzeugklasse der DB (z.B. BR 101 = Elektrolok, BR 218 = Diesellok).', c:'Fahrzeug'},
+  {k:'ET', f:'Elektrischer Triebzug', d:'Selbstfahrender Elektrotriebzug ohne separate Lokomotive (z.B. ET 423 = BR 423 S-Bahn).', c:'Fahrzeug'},
+  {k:'VT', f:'Verbrennungstriebwagen', d:'Selbstfahrender Dieseltriebwagen (z.B. VT 628 = BR 628 Dieseltriebzug).', c:'Fahrzeug'},
+  {k:'EMU', f:'Electric Multiple Unit', d:'Englische Bezeichnung für elektrischen Triebzug (= ET).', c:'Fahrzeug'},
+  {k:'DMU', f:'Diesel Multiple Unit', d:'Englische Bezeichnung für Dieseltriebzug (= VT).', c:'Fahrzeug'},
+  {k:'BEMU', f:'Battery Electric Multiple Unit', d:'Akkubetriebener Triebzug; kann ohne Oberleitung fahren, z.B. Stadler FLIRT Akku.', c:'Fahrzeug'},
+  {k:'FCEMU', f:'Fuel Cell Electric Multiple Unit', d:'Wasserstoff-Brennstoffzellen-Triebzug (z.B. Alstom Coradia iLint).', c:'Fahrzeug'},
+  {k:'TRAXX', f:'Transnational Railway Applications with eXtreme fleXibility', d:'Lokomotivplattform von Bombardier/Alstom. BR 145, 146, 185, 186, 187 gehören dazu.', c:'Fahrzeug'},
+  {k:'FLIRT', f:'Flinker Leichter Innovativer Regional-Triebzug', d:'Triebzugfamilie von Stadler Rail; sehr weit verbreitet im europäischen Nahverkehr.', c:'Fahrzeug'},
+  {k:'KISS', f:'Komfortabler Innovativer Stadler S-Bahn', d:'Doppelstock-Triebzug von Stadler Rail; eingesetzt z.B. als IC 2 bei der DB.', c:'Fahrzeug'},
+  {k:'GTW', f:'Gelenktriebwagen', d:'Triebzugtyp von Stadler mit Antriebsmodul in der Mitte; für Nebenstrecken.', c:'Fahrzeug'},
+  {k:'LINT', f:'Leichter Innovativer Nahverkehrs-Triebwagen', d:'Dieseltriebzug von Alstom (früher Bombardier/DWA); sehr häufig im deutschen Nahverkehr.', c:'Fahrzeug'},
+  {k:'Desiro', f:'Desiro', d:'Triebzugfamilie von Siemens; Desiro Classic, ML, City, HC für Regional- und S-Bahn-Einsatz.', c:'Fahrzeug'},
+  // Unternehmen
+  {k:'DB', f:'Deutsche Bahn AG', d:'Größtes deutsches Eisenbahnunternehmen; bundeseigen. Holding für DB Fernverkehr, DB Regio, DB Cargo u.a.', c:'Unternehmen'},
+  {k:'EVU', f:'Eisenbahnverkehrsunternehmen', d:'Unternehmen, das Züge betreibt (im Gegensatz zum EIU, das die Infrastruktur betreibt).', c:'Unternehmen'},
+  {k:'EIU', f:'Eisenbahninfrastrukturunternehmen', d:'Unternehmen, das Schienenwege, Bahnhöfe und Infrastruktur betreibt (z.B. DB InfraGO).', c:'Unternehmen'},
+  {k:'ÖBB', f:'Österreichische Bundesbahnen', d:'Staatliche Eisenbahn Österreichs; in DE präsent mit Railjet und Nightjet.', c:'Unternehmen'},
+  {k:'SBB', f:'Schweizerische Bundesbahnen (CFF/FFS)', d:'Staatliche Eisenbahn der Schweiz; Bekannt für Pünktlichkeit und Taktfahrplan.', c:'Unternehmen'},
+  {k:'BLS', f:'Bern-Lötschberg-Simplon-Bahn', d:'Schweizer Regionalbahngesellschaft; betreibt u.a. den Lötschberg-Basistunnel.', c:'Unternehmen'},
+  {k:'SNCF', f:'Société Nationale des Chemins de fer Français', d:'Staatliche Eisenbahn Frankreichs; betreibt TGV und ist in DE über Keolis/Transdev präsent.', c:'Unternehmen'},
+  {k:'NE-Bahnen', f:'Nichtbundeseigene Eisenbahnen', d:'Private oder ländereigene Bahnunternehmen in DE (z.B. SWEG, HzL, BEG-Betreiber).', c:'Unternehmen'},
+  {k:'ODEG', f:'Ostdeutsche Eisenbahn GmbH', d:'Privatbahn (Transdev-Gruppe) im Osten Deutschlands; betreibt RE-Linien in BB, MV, SA.', c:'Unternehmen'},
+  {k:'BOB', f:'Bayerische Oberlandbahn', d:'Transdev-Tochter; betreibt Linien im Münchener Umland (Holzkirchen, Miesbach, Bayrischzell).', c:'Unternehmen'},
+  {k:'FLX', f:'FlixTrain', d:'Privater Fernzugbetreiber (FlixMobility); günstige Fernzüge auf ausgewählten DE-Korridoren.', c:'Unternehmen'},
+  // Infrastruktur
+  {k:'NBS', f:'Neubaustrecke', d:'Neu gebaute Hochgeschwindigkeitsstrecke (z.B. Köln–Frankfurt NBS, 300 km/h).', c:'Infrastruktur'},
+  {k:'ABS', f:'Ausbaustrecke', d:'Bestehende Strecke, die für höhere Geschwindigkeiten ausgebaut wurde.', c:'Infrastruktur'},
+  {k:'VDE', f:'Verkehrsprojekt Deutsche Einheit', d:'17 Großprojekte nach der Wiedervereinigung; VDE 8 = Schnellfahrstrecke Berlin–München.', c:'Infrastruktur'},
+  {k:'LZB', f:'Linienzugbeeinflussung', d:'Älteres Zugsteuerungssystem für Hochgeschwindigkeit; wird durch ETCS ersetzt.', c:'Infrastruktur'},
+  {k:'ETCS', f:'European Train Control System', d:'Europäisches einheitliches Zugsteuerungssystem; Level 2 für NBS-Strecken.', c:'Infrastruktur'},
+  {k:'DSTW', f:'Digitales Stellwerk', d:'Modernes, softwarebasiertes Stellwerk; DB plant flächendeckende Einführung bis 2035.', c:'Infrastruktur'},
+  {k:'BÜ', f:'Bahnübergang', d:'Kreuzung von Bahnstrecke und Straße; in DE noch ~13.000 Stück.', c:'Infrastruktur'},
+  {k:'Bft', f:'Bahnhof', d:'Abkürzung für Bahnhof in offiziellen Betriebsdokumenten.', c:'Infrastruktur'},
+  {k:'Hst', f:'Haltestelle / Haltepunkt', d:'Kleinerer Halt ohne Weichenanlagen; im Gegensatz zum vollen Bahnhof.', c:'Infrastruktur'},
+  {k:'KV', f:'Kombinierter Verkehr', d:'Transport von Lkw-Aufliegern/Containern auf der Schiene (Rollende Landstraße u.a.).', c:'Infrastruktur'},
+  {k:'Gl', f:'Gleis', d:'Schienenstrang, auf dem Züge fahren; Bahnhöfe haben mehrere nummerierte Gleise.', c:'Infrastruktur'},
+  // Betrieb
+  {k:'Tf', f:'Triebfahrzeugführer', d:'Offizieller Begriff für Lokführer/Zugführer.', c:'Betrieb'},
+  {k:'Zf', f:'Zugführer', d:'Verantwortliche Person für den Zug an Bord (nicht Fahrer); auch "Zugbegleiter".', c:'Betrieb'},
+  {k:'EBO', f:'Eisenbahn-Bau- und Betriebsordnung', d:'Deutsche Regelwerk für den Bau und Betrieb von Vollbahnen.', c:'Betrieb'},
+  {k:'FV', f:'Fernverkehr', d:'Zuggattungen ICE, IC, EC; für lange Strecken zwischen Großstädten.', c:'Betrieb'},
+  {k:'NV / SPNV', f:'Nahverkehr / Schienenpersonennahverkehr', d:'RE, RB, S-Bahn; wird von Bundesländern bestellt und finanziert.', c:'Betrieb'},
+  {k:'Fpl', f:'Fahrplan', d:'Geplante Ankunfts- und Abfahrtszeiten; Jahresfahrplan gilt immer vom 2. Sonntag im Dezember.', c:'Betrieb'},
+  {k:'Vsp', f:'Verspätung', d:'Abweichung vom Fahrplan; ab 6 Min. Verspätung im DB-System "offiziell verspätet".', c:'Betrieb'},
+  {k:'ZpA', f:'Zugpersonalabteil', d:'Abteil für Zugpersonal; abgrenzt vom Fahrgastbereich.', c:'Betrieb'},
+  {k:'WLAN', f:'Wireless Local Area Network', d:'In ICE und vielen Fernzügen verfügbar; Qualität variiert stark je nach Strecke.', c:'Betrieb'},
+  {k:'Prio', f:'Trassen-Priorität', d:'Fernverkehrszüge haben auf deutschen Strecken Vorrang vor Güter- und Nahverkehr.', c:'Betrieb'},
+  {k:'BahnCard', f:'BahnCard 25/50/100', d:'Rabattkarte der DB; BC25 = 25% Rabatt, BC50 = 50%, BC100 = Flatrate für 1 Jahr.', c:'Betrieb'},
+];
+
+let abbrFilter = 'alle';
+
+function renderAbbr() {
+  const q = document.getElementById('abbr-search').value.toLowerCase();
+  let data = ABBR_DATA;
+  if (abbrFilter !== 'alle') data = data.filter(a => a.c === abbrFilter);
+  if (q) data = data.filter(a =>
+    a.k.toLowerCase().includes(q) ||
+    a.f.toLowerCase().includes(q) ||
+    a.d.toLowerCase().includes(q)
+  );
+  const grid = document.getElementById('abbr-grid');
+  if (!data.length) {
+    grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><span class="empty-ico">📖</span>Keine Einträge gefunden</div>`;
+    return;
+  }
+  grid.innerHTML = data.map(a => `
+    <div class="abbr-card">
+      <div class="abbr-short">${esc(a.k)}</div>
+      <div class="abbr-full">${esc(a.f)}</div>
+      <div class="abbr-desc">${esc(a.d)}</div>
+      <div class="abbr-cat"><span class="abbr-cat-badge">${esc(a.c)}</span></div>
+    </div>`).join('');
+}
+
+document.querySelectorAll('[data-af]').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('[data-af]').forEach(x => x.classList.remove('on'));
+    b.classList.add('on'); abbrFilter = b.dataset.af; renderAbbr();
+  });
+});
+document.getElementById('abbr-search').addEventListener('input', renderAbbr);
+renderAbbr();
+
+// ═══ BOOT ════════════════════════════════════
+checkAuth();
+loadAll();
+</script>
+</body>
+</html>
